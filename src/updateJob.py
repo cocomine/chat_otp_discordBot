@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 import discord
@@ -18,7 +19,9 @@ class Job(commands.Cog):
 
     @tasks.loop(seconds=1)
     async def updateTask(self):
-        for job in JobList:
+        task = []
+        tmp = JobList.copy()  # Create a copy to avoid modification during iteration
+        for job in tmp:
             followup: discord.WebhookMessage
             totp: TOTP
             followup, totp = job
@@ -26,18 +29,27 @@ class Job(commands.Cog):
             # Calculate time remaining for OTP validity
             time_remaining = round(totp.interval - discord.utils.utcnow().timestamp() % totp.interval)
 
-            # Update the OTP message
             try:
-                await followup.edit(content=f"Chat GPT One-Time Password: `{totp.now()}` invalid in: {time_remaining}s")
+                if time_remaining <= 1:
+                    # 如果 OTP 即将过期，则更新消息并从列表中移除任务
+                    task.append(followup.edit(content="Chat GPT One-Time Password has expired."))
+                    JobList.remove(job)
+                else:
+                    # 否则，更新剩余时间
+                    task.append(followup.edit(content=f"Chat GPT One-Time Password: `{totp.now()}` invalid in: {time_remaining}s"));
+            except discord.NotFound:
+                # 如果消息被删除，只需将任务从列表中移除
+                logging.warning("OTP message not found, removing job.")
+                JobList.remove(job)
             except Exception as e:
+                # 对于其他错误，记录错误并移除任务
                 logging.error(f"Failed to update OTP message: {e}")
-                JobList.remove(job)
+                if job in JobList: # 确保任务仍在列表中
+                    JobList.remove(job)
 
-            # If OTP has expired, remove job from list
-            if time_remaining <= 1:
-                JobList.remove(job)
-                await followup.edit(content="Chat GPT One-Time Password has expired.")
-                continue
+        # 执行所有编辑任务
+        if task:
+            await asyncio.gather(*task)
 
 
     @updateTask.before_loop
