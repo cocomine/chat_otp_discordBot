@@ -3,6 +3,10 @@ import discord
 import share_var
 from discord.ext import commands
 
+from updateJob import Job
+
+logging = logging.getLogger(__name__)
+
 
 # set event listener
 def set_event_lister(client: commands.Bot, bot_name: str):
@@ -25,13 +29,17 @@ def set_event_lister(client: commands.Bot, bot_name: str):
         When bot is ready
         """
         logging.info(f'{client.user} has connected to Discord!')
+
+        # 同步命令
         try:
             synced = await client.tree.sync()
             logging.info(f"Synced {len(synced)} commands")
             await client.change_presence(activity=discord.Activity(type=discord.ActivityType.watching,
-                                                                   name=f"@{bot_name} chat with me!"))
+                                                                   name=f"/otp Get OTP"))
         except Exception as e:
             logging.error(e)
+
+        Job(client)  # start job
 
     # add into server
     @client.event

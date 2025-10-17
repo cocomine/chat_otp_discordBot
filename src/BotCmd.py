@@ -6,6 +6,10 @@ import share_var
 from discord.ext import commands
 from pyotp import TOTP
 
+from updateJob import JobList
+
+logging = logging.getLogger(__name__)
+
 
 # set command listener
 def set_command(client: commands.Bot, bot_name: str):
@@ -39,11 +43,26 @@ def set_command(client: commands.Bot, bot_name: str):
         :param interaction: Discord interaction
         """
         logging.info(
-            f"{interaction.user} requested OTP in {interaction.guild.name} ({interaction.guild.id}) channel {interaction.channel.name} ({interaction.channel.id})")
+            f"{interaction.user} requested OTP in {interaction.guild.name} "
+            f"({interaction.guild.id}) channel {interaction.channel.name} ({interaction.channel.id})")
+        await interaction.response.defer(ephemeral=True)
 
-        totp = TOTP('aadd')
-        print(totp.timecode(datetime.now()))
-        time_remaining = totp.interval - datetime.now().timestamp() % totp.interval
-        print(time_remaining)
+        for guild_config in share_var.config:
+            # Check if guild ID matches
+            if guild_config['guildID'] == interaction.guild.id:
+                for channel_config in guild_config['otp']:
+                    # Check if channel ID matches
+                    if channel_config['channelID'] == interaction.channel.id:
+                        # Generate TOTP
+                        totp = TOTP(channel_config['otpSecret'])
+                        time_remaining = round(totp.interval - discord.utils.utcnow().timestamp() % totp.interval)
 
-        await interaction.response.send_message(f"Chat GPT One-Time Password: `{totp.now()}` invalid in: {time_remaining}", ephemeral=True)
+                        # Send OTP message
+                        followup = await interaction.followup.send(f"Chat GPT One-Time Password: `{totp.now()}` invalid in: {time_remaining}", ephemeral=True)
+
+                        JobList.append((followup, totp)) # Add to JobList for updating
+                        return
+
+        # If no matching guild/channel found
+        await interaction.followup.send("This channel is not configured for OTP generation.", ephemeral=True)
+
