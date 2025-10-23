@@ -2,6 +2,7 @@ import asyncio
 import logging
 
 import discord
+from discord import Color
 from discord.ext import tasks, commands
 from pyotp import TOTP
 
@@ -11,14 +12,14 @@ JobList = [] # A list to hold jobs
 class Job(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
-        self.updateTask.start()
+        self.update_task.start()
         logging.info("Job started")
 
-    def updateTask_unload(self):
-        self.updateTask.cancel()
+    def update_task_unload(self):
+        self.update_task.cancel()
 
     @tasks.loop(seconds=1)
-    async def updateTask(self):
+    async def update_task(self):
         task = []
         tmp = JobList.copy()  # Create a copy to avoid modification during iteration
         for job in tmp:
@@ -29,14 +30,23 @@ class Job(commands.Cog):
             # Calculate time remaining for OTP validity
             time_remaining = round(totp.interval - discord.utils.utcnow().timestamp() % totp.interval)
 
+            embed = followup.embeds[0]
+
+            # Determine embed color based on time remaining
+            color = Color.green() if time_remaining > 10 else (Color.orange() if time_remaining > 5 else Color.red())
+            embed.colour = color
             try:
-                if time_remaining <= 1:
+
+                if time_remaining < 1:
                     # 如果 OTP 即将过期，则更新消息并从列表中移除任务
-                    task.append(followup.edit(content="Chat GPT One-Time Password has expired."))
+                    embed.set_field_at(1, name="Code", value="EXPIRED", inline=False)
+                    embed.set_footer(text="OTP has expired")
+                    task.append(followup.edit(embed=embed))
                     JobList.remove(job)
                 else:
                     # 否则，更新剩余时间
-                    task.append(followup.edit(content=f"Chat GPT One-Time Password: `{totp.now()}` invalid in: {time_remaining}s"));
+                    embed.set_footer(text=f"Valid for {time_remaining} seconds")
+                    task.append(followup.edit(embed=embed))
             except discord.NotFound:
                 # 如果消息被删除，只需将任务从列表中移除
                 logging.warning("OTP message not found, removing job.")
@@ -52,6 +62,6 @@ class Job(commands.Cog):
             await asyncio.gather(*task)
 
 
-    @updateTask.before_loop
+    @update_task.before_loop
     async def before_updateTask(self):
         await self.bot.wait_until_ready()

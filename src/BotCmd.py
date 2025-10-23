@@ -1,11 +1,11 @@
-from datetime import datetime
 import logging
 
 import discord
-import share_var
+from discord import app_commands, Embed, Color
 from discord.ext import commands
 from pyotp import TOTP
 
+import share_var
 from updateJob import JobList
 
 logging = logging.getLogger(__name__)
@@ -23,8 +23,6 @@ def set_command(client: commands.Bot, bot_name: str):
 
     # ping command
     @tree.command(name="ping", description="Check bot latency")
-    @commands.is_owner()
-    @commands.bot_has_permissions(send_messages=True)
     async def ping(interaction: discord.Interaction):
         """
         Check bot latency
@@ -34,9 +32,8 @@ def set_command(client: commands.Bot, bot_name: str):
         await interaction.response.send_message(f"Pong! {round(client.latency * 1000)}ms", ephemeral=True)
 
     @tree.command(name="otp", description="Get Chat GPT One-Time Password")
-    @commands.guild_only()
-    @commands.bot_has_permissions(send_messages=True)
-    @commands.cooldown(1, 5, commands.BucketType.user)
+    @app_commands.checks.cooldown(1,10, key=lambda i: (i.guild_id, i.user.id))
+    @app_commands.guild_only()
     async def otp(interaction: discord.Interaction):
         """
         Get Chat GPT One-Time Password
@@ -57,12 +54,27 @@ def set_command(client: commands.Bot, bot_name: str):
                         totp = TOTP(channel_config['otpSecret'])
                         time_remaining = round(totp.interval - discord.utils.utcnow().timestamp() % totp.interval)
 
+                        # Determine embed color based on time remaining
+                        color = Color.green() if time_remaining > 10 else (Color.orange() if time_remaining > 5 else Color.red())
+
+                        # Create embed
+                        embed = Embed(title=f"Chat GPT One-Time Password", color=color)
+                        embed.add_field(name=' ', value=' ')
+                        embed.description = "Enter this code to access Chat GPT services."
+                        embed.add_field(name="Code", value=f"`{totp.now()}`", inline=False)
+                        embed.add_field(name=' ', value=' ')
+                        embed.set_footer(text=f"Valid for {time_remaining} seconds")
+
                         # Send OTP message
-                        followup = await interaction.followup.send(f"Chat GPT One-Time Password: `{totp.now()}` invalid in: {time_remaining}", ephemeral=True)
+                        followup = await interaction.followup.send(ephemeral=True, embed=embed)
 
                         JobList.append((followup, totp)) # Add to JobList for updating
                         return
 
         # If no matching guild/channel found
-        await interaction.followup.send("This channel is not configured for OTP generation.", ephemeral=True)
+        await interaction.followup.send(":x: This channel is not configured for OTP generation.", ephemeral=True)
 
+    @otp.error
+    async def on_otp_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
+        if isinstance(error, app_commands.errors.CommandOnCooldown):
+            await interaction.response.send_message(":x: "+str(error), ephemeral=True)
