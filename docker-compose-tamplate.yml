@@ -1,0 +1,20 @@
+version: "2.0.0"
+
+services:
+    chat_otp_net:
+        restart: always
+        image: cocomine/chat_otp:latest
+        environment:
+            # Please fill up following environment variables
+            - BOT_NAME=NekoGPT
+            - DISCORD_TOKEN=
+            - DISCORD_CUSTOM_LOADING_EMOJI=
+        networks:
+            - chat_otp_net
+        volumes:
+            # Replace this with the path to the folder where you want to store the database.
+            - /path/to/your/data/folder:/config
+
+networks:
+    chat_otp_net:
+        driver: bridge
