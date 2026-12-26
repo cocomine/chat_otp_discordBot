@@ -42,7 +42,7 @@ def set_command(client: commands.Bot, bot_name: str):
         logging.info(
             f"{interaction.user} requested OTP in {interaction.guild.name} "
             f"({interaction.guild.id}) channel {interaction.channel.name} ({interaction.channel.id})")
-        await interaction.response.defer(ephemeral=True)
+        await interaction.response.defer()
 
         for guild_config in share_var.config:
             # Check if guild ID matches
@@ -66,15 +66,15 @@ def set_command(client: commands.Bot, bot_name: str):
                         embed.set_footer(text=f"Valid for {time_remaining} seconds")
 
                         # Send OTP message
-                        followup = await interaction.followup.send(ephemeral=True, embed=embed)
+                        followup = await interaction.followup.send(embed=embed)
 
                         JobList.append((followup, totp)) # Add to JobList for updating
                         return
 
         # If no matching guild/channel found
-        await interaction.followup.send(":x: This channel is not configured for OTP generation.", ephemeral=True)
+        await interaction.followup.send(":x: This channel is not configured for OTP generation.")
 
     @otp.error
     async def on_otp_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
         if isinstance(error, app_commands.errors.CommandOnCooldown):
-            await interaction.response.send_message(":x: "+str(error), ephemeral=True)
+            await interaction.response.send_message(":x: "+str(error))
