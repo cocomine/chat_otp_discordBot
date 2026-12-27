@@ -39,7 +39,6 @@ class Job(commands.Cog):
 
                 if time_remaining <= 1:
                     # 如果 OTP 即将过期，则更新消息并从列表中移除任务
-                    embed.set_field_at(1, name="Code", value="`------`", inline=False)
                     embed.set_footer(text="OTP has expired")
                     task.append(followup.edit(embed=embed))
                     JobList.remove(job)
